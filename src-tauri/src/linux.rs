@@ -83,7 +83,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let path = Path::new("/dev/ttyUSB2");
-        let parent = dir.join("1-2:1.0/ttyUSB2");
+        let parent = dir.join("interface-1.0").join("ttyUSB2");
         fs::create_dir_all(&parent).unwrap();
         let partial = describe(path, &parent, false);
         assert!(partial["vendor"].is_null());

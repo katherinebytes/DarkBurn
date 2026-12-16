@@ -42,7 +42,7 @@ const publicKey = createPublicKey({
   format: "der",
   type: "spki",
 });
-function checkSignature(data, signed, name) {
+function checkSignature(data, signed, name, expectedVersion = version) {
   const [, raw, trusted, seal] = decode(signed)
     .toString()
     .trim()
@@ -53,7 +53,7 @@ function checkSignature(data, signed, name) {
   assert.deepEqual(packet.subarray(2, 10), key.subarray(2, 10));
   assert.ok(trusted.startsWith("trusted comment: "));
   const comment = trusted.slice(17);
-  assert.ok(comment.split("\t").includes("version:" + version));
+  assert.ok(comment.split("\t").includes("version:" + expectedVersion));
   assert.ok(comment.split("\t").includes("file:" + name));
   assert.ok(
     verify(
@@ -71,6 +71,27 @@ function checkSignature(data, signed, name) {
       decode(seal),
     ),
   );
+}
+if (process.argv[2] === "--verify-mint") {
+  const published = JSON.parse(readFileSync("latest.json"));
+  const name = platforms["linux-x86_64-deb"];
+  const payload = published.platforms["linux-x86_64-deb"];
+  assert.match(published.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(
+    payload.url,
+    "https://github.com/katherinebytes/DarkBurn/releases/download/v" +
+      published.version +
+      "/" +
+      name,
+  );
+  checkSignature(
+    readFileSync(name),
+    payload.signature,
+    name,
+    published.version,
+  );
+  console.log("Signed Mint package", published.version);
+  process.exit(0);
 }
 const manifest = { version, pub_date: new Date().toISOString(), platforms: {} };
 for (const [target, asset] of Object.entries(platforms)) {
