@@ -1,6 +1,6 @@
 {
   "name": "darkburn",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Offline vector design and diagnostics for ZING CO2 machines with Ruida USB controllers",
   "scripts": {
     "test": "node scripts/test.mjs",

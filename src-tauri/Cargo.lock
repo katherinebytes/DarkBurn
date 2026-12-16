@@ -540,7 +540,7 @@ dependencies = [
 
 [[package]]
 name = "darkburn"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "argon2",
  "nusb",
@@ -557,6 +557,7 @@ dependencies = [
  "tauri-plugin-fs",
  "tauri-plugin-updater",
  "tempfile",
+ "winreg",
 ]
 
 [[package]]

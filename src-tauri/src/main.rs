@@ -3,10 +3,13 @@ mod convert;
 mod job;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
+mod ruida;
 mod safety;
 mod updates;
+mod usb;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use rand_core::OsRng;
+use ruida::query;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering::SeqCst;
@@ -16,6 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{Manager, State};
+use usb::inventory;
 type Result<T> = std::result::Result<T, String>;
 struct Db(Mutex<Connection>);
 fn err(e: impl ToString) -> String {
@@ -77,19 +81,6 @@ struct Session {
 }
 #[derive(Default)]
 struct Link(Mutex<Option<Session>>);
-#[tauri::command]
-fn ports() -> Result<Vec<Value>> {
-    #[cfg(target_os = "linux")]
-    {
-        linux::ports()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(serial_candidates(
-            serialport::available_ports().map_err(err)?,
-        ))
-    }
-}
 #[cfg(any(not(target_os = "linux"), test))]
 fn serial_candidates(list: Vec<serialport::SerialPortInfo>) -> Vec<Value> {
     let mut rows = Vec::new();
@@ -100,33 +91,12 @@ fn serial_candidates(list: Vec<serialport::SerialPortInfo>) -> Vec<Value> {
         }
         match p.port_type{
             serialport::SerialPortType::UsbPort(u)=>rows.push(json!({"path":p.port_name,"vendor":format!("{:04x}:{:04x}",u.vid,u.pid),"serial":u.serial_number,"product":u.product})),
-            _ if ["/dev/cu.usbserial","/dev/cu.usbmodem","/dev/cu.wchusbserial"].iter().any(|prefix|p.port_name.starts_with(prefix))=>rows.push(json!({"path":p.port_name,"product":"USB serial • identity unavailable","vendor":null,"serial":null})),
+            _ if ["/dev/cu.usbserial","/dev/cu.usbmodem","/dev/cu.wchusbserial","/dev/cu.SLAB_USBtoUART","/dev/cu.usbUART","/dev/cu.wchusbmodem"].iter().any(|prefix|p.port_name.starts_with(prefix))=>rows.push(json!({"path":p.port_name,"product":"USB serial • identity unavailable","vendor":null,"serial":null})),
             _=>{}
         }
     }
     rows.sort_by_key(|r| r["path"].to_string());
     rows
-}
-fn inventory() -> Result<Value> {
-    use nusb::MaybeFuture;
-    // Only inspect descriptors already supplied by the OS. Never open an endpoint.
-    let mut devices = vec![];
-    let mut hubs = 0;
-    let mut error = None;
-    match nusb::list_devices().wait() {
-        Ok(list) => {
-            for dev in list {
-                if dev.class() == 9 {
-                    hubs += 1;
-                    continue;
-                }
-                devices.push(json!({"name":dev.product_string().unwrap_or("USB device"),"vendor":format!("{:04x}:{:04x}",dev.vendor_id(),dev.product_id()),"id":format!("{:?}",dev.id())}));
-            }
-        }
-        Err(e) => error = Some(e.to_string()),
-    }
-    devices.sort_by_key(|d| d["id"].to_string());
-    Ok(json!({"ports":ports()?,"devices":devices,"hubs":hubs,"error":error}))
 }
 #[tauri::command]
 async fn usb_inventory() -> Result<Value> {
@@ -151,24 +121,19 @@ fn parse(b: [u8; 9], reg: u16) -> Result<u64> {
     }
     Ok(v[4..].iter().fold(0, |a, n| (a << 7) | *n as u64))
 }
-fn query(port: &mut dyn serialport::SerialPort, reg: u16, raw: &mut Vec<Value>) -> Result<u64> {
-    let tx = [0xda, 0, (reg >> 7) as u8, (reg & 127) as u8].map(encode);
-    let mut rx = [0u8; 9];
-    let t = Instant::now();
-    port.write_all(&tx).map_err(err)?;
-    port.flush().map_err(err)?;
-    port.read_exact(&mut rx)
-        .map_err(|e| format!("USB read {reg:04X} failed • {e}"))?;
-    let value = parse(rx, reg)?;
-    raw.push(json!({"register":format!("{reg:04X}"),"tx":tx,"rx":rx,"decoded":rx.map(decode),"us":t.elapsed().as_micros(),"value":value}));
-    Ok(value)
-}
 #[tauri::command]
 fn disconnect(link: State<Link>, safety: State<safety::Safety>) -> Result<()> {
     if safety.active.load(SeqCst) || safety.monitoring.load(SeqCst) {
         return Err("Stop motion first".into());
     }
-    link.0.lock().map_err(err)?.take();
+    if let Some(s) = link.0.lock().map_err(err)?.take() {
+        usb::log(
+            "Disconnect",
+            "info",
+            "Disconnected locally",
+            json!({"port":s.port.name()}),
+        );
+    }
     *safety.last_frame.lock().map_err(err)? = None;
     *safety.reduced.lock().map_err(err)? = None;
     Ok(())
@@ -211,37 +176,15 @@ const EXTRA: &[(u16, &str)] = &[
     (0x3b, "Y backlash · raw"),
 ];
 #[tauri::command]
-async fn sample(app: tauri::AppHandle, path: Option<String>, extended: bool) -> Result<Value> {
-    tauri::async_runtime::spawn_blocking(move || {
- let control=app.state::<safety::Safety>();
- if control.active.load(SeqCst){return Err("Motion in progress".into())}
- let link=app.state::<Link>();let mut guard=link.0.lock().map_err(err)?;
- let start=Instant::now();let mut raw=vec![];
- if let Some(name)=path{
- if app.state::<updates::Installing>().0.load(SeqCst){return Err("An update is in progress".into())}
- if control.monitoring.load(SeqCst){return Err("A job is active".into())}
- *control.last_frame.lock().map_err(err)?=None;
- guard.take();
- let port_info=ports()?.into_iter().find(|p|p["path"]==name).ok_or("Select an attached USB port")?;
- if port_info["access"] == false { return Err(format!("Your account needs read and write access to {name}.")); }
- let mut port=serialport::new(name,115200).timeout(Duration::from_millis(500)).open().map_err(err)?;
- port.clear(serialport::ClearBuffer::Input).map_err(err)?;
- let card=query(&mut *port,0x2fe,&mut raw)?;
- let width=query(&mut *port,0x26,&mut raw)?;let height=query(&mut *port,0x36,&mut raw)?;
- if card==0||!(10_000..=4_000_000).contains(&width)||!(10_000..=4_000_000).contains(&height){return Err("Invalid controller identity or range".into())}
- *guard=Some(Session{port,card,width,height});
- }
- let s=guard.as_mut().ok_or("USB disconnected")?;
- let mut fields=json!({"Card ID":format!("{:08X}",s.card),"X range · mm":s.width as f64/1000.0,"Y range · mm":s.height as f64/1000.0});
- for &(addr,label) in LIVE.iter().chain(if extended{EXTRA}else{&[]}){
- if extended&&control.stopped.load(SeqCst){return Err("Stop latched".into())}
- match query(&mut *s.port,addr,&mut raw){Ok(n)=>fields[label]=json!(n),Err(e)=>{safety::latch(&app,"USB monitoring failed. Check the physical machine.");let _=safety::interrupt(&mut *s.port);guard.take();let _=write_db(&app.state::<Db>(),"_stopped","1");return Err(e)}}}
- if control.monitoring.load(SeqCst){
- *control.heartbeat.lock().map_err(err)?=Some(Instant::now());
- if fields["Status bits"]==2{control.monitoring.store(false,SeqCst);control.paused.store(false,SeqCst)}
- }
- Ok(json!({"fields":fields,"raw":raw,"ms":start.elapsed().as_secs_f64()*1000.}))
- }).await.map_err(err)?
+async fn sample(
+    app: tauri::AppHandle,
+    path: Option<String>,
+    extended: bool,
+    probe: Option<ruida::Probe>,
+) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move || ruida::sample(&app, path, extended, probe))
+        .await
+        .map_err(err)?
 }
 #[tauri::command]
 async fn panel(
@@ -307,7 +250,7 @@ fn main() {
             std::thread::spawn(move||{let _=safety::stop_now(&h,"Window close requested during motion");});
         }
     }
- }).invoke_handler(tauri::generate_handler![updates::check_release,updates::install_release,usb_inventory,convert::convert_design,safety::frame,safety::emergency_stop,safety::reset_stop,safety::set_safety,safety::safety_state,job::rd_file,job::run_job,load,store,unlock,ports,sample,disconnect,panel])
+ }).invoke_handler(tauri::generate_handler![updates::check_release,updates::install_release,usb_inventory,convert::convert_design,safety::frame,safety::emergency_stop,safety::reset_stop,safety::set_safety,safety::safety_state,job::rd_file,job::run_job,load,store,unlock,usb::ports,usb::usb_trace,ruida::cancel_identify,sample,disconnect,panel])
  .run(tauri::generate_context!()).expect("DarkBurn failed to launch");
 }
 #[cfg(test)]
@@ -316,7 +259,11 @@ mod tests {
     #[test]
     fn passive_inventory() {
         let info = inventory().unwrap();
-        println!("USB diagnostic • {}", info);
+        println!(
+            "USB diagnostic • {} serial ports, host counters {}",
+            info["ports"].as_array().unwrap().len(),
+            info["counters"]
+        );
         assert!(info["ports"].is_array());
         assert!(info["devices"].is_array());
     }

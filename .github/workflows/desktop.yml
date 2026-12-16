@@ -57,6 +57,7 @@ jobs:
           key: desktop-${{ matrix.target }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
             desktop-${{ matrix.target }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
+            desktop-${{ matrix.target }}-
       - name: Check editor and run headless tests
         run: |
           npm run build
@@ -129,7 +130,7 @@ jobs:
           cd "Release/${GITHUB_REF_NAME#v}"
           sha256sum -c SHA256SUMS
           mapfile -t assets < <(cut -c 67- SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "DarkBurn ${GITHUB_REF_NAME#v}" --generate-notes --notes-file ../../scripts/release-notes.md SHA256SUMS "${assets[@]}"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "DarkBurn ${GITHUB_REF_NAME#v}" --notes-file ../../scripts/release-notes.md SHA256SUMS "${assets[@]}"
 
   mint:
     name: Verify published Mint installer on Ubuntu 24.04

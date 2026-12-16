@@ -57,3 +57,93 @@
 .diagnostic-grid .kv:hover {
   background: var(--surface);
 }
+.usb-debug,
+.usb-event,
+.usb-debug .usb-details,
+.usb-debug pre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.usb-debug .row {
+  flex-wrap: wrap;
+}
+.usb-debug select {
+  width: auto;
+}
+.usb-host,
+.usb-debug .usb-details {
+  display: grid;
+  gap: 6px;
+}
+.usb-host {
+  margin: 8px 0;
+  user-select: text;
+}
+.usb-counts {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+}
+.usb-counts div {
+  display: grid;
+  gap: 3px;
+  border-left: 2px solid var(--line);
+  padding: 3px 8px;
+}
+.usb-counts strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.usb-events {
+  max-height: 310px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.usb-event {
+  border-bottom: 1px solid var(--line);
+}
+.usb-event summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.usb-event summary:hover,
+.usb-event[open] summary {
+  background: var(--surface);
+}
+.usb-event summary::before {
+  content: "›";
+  color: var(--sub);
+}
+.usb-event[open] summary::before {
+  transform: rotate(90deg);
+}
+.usb-event time {
+  font:
+    11px ui-monospace,
+    monospace;
+  color: var(--sub);
+}
+.usb-event summary b {
+  min-width: 50px;
+  text-transform: capitalize;
+}
+.usb-event summary span {
+  flex: 1 1 155px;
+}
+.usb-event:is([data-level="warning"], [data-level="retry"]) b {
+  color: var(--accent);
+}
+.usb-event[data-level="error"] b {
+  color: var(--danger, #e65c50);
+}
+.usb-debug pre {
+  white-space: pre-wrap;
+  user-select: text;
+  max-height: 235px;
+  overflow: auto;
+}

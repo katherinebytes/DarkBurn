@@ -25,6 +25,7 @@ export type Entry = {
   kind: string;
 };
 type Sample = {
+  warning?: string;
   fields: Record<string, number | string>;
   ms: number;
   raw: any[];
@@ -234,7 +235,12 @@ export const studio = {
     this.port = "";
     this.log("Disconnected");
   },
-  async sample(path?: string, extended = false) {
+  usbFailure: "",
+  async sample(
+    path?: string,
+    extended = false,
+    probe?: { id: number; policy: string; port: unknown },
+  ) {
     if (
       this.updating ||
       g.busy ||
@@ -273,7 +279,9 @@ export const studio = {
         this.port = "Simulator";
       } else {
         if (!desktop) throw Error("Open the desktop application for USB");
+        if (path) this.usbFailure = "";
         const result = await invoke<Sample>("sample", {
+          probe: probe ?? null,
           path: path || null,
           extended,
         });
@@ -297,6 +305,11 @@ export const studio = {
         this.log((path ? "Connected • " : "Snapshot read • ") + this.port);
       this.refresh();
     } catch (err) {
+      if (String(err).includes("Identification cancelled")) {
+        this.log("Identification cancelled");
+        return;
+      }
+      this.usbFailure = String(err);
       this.errors++;
       if (g.armed) void g.stop("USB readings lost. Check machine immediately.");
       g.framed = "";
@@ -312,12 +325,14 @@ export const studio = {
   async snapshot() {
     if (this.mode === "Offline") throw Error("Connect first");
     if (this.polling) throw Error("Wait for the current read to finish");
+    if (g.busy || g.armed || this.updating)
+      throw Error("Wait until the machine is idle");
     await this.sample(undefined, true);
     if (!this.last || (this.mode as string) === "Offline")
       throw Error("Snapshot failed");
     this.snapshots = [this.last, ...this.snapshots].slice(0, 50);
     await put("snapshots", this.snapshots);
-    this.notify("Snapshot saved locally");
+    this.notify(this.last.warning || "Snapshot saved locally");
   },
   async panel(command: string, confirm = "") {
     if (command === "Stop") return g.stop();

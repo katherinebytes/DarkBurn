@@ -30,16 +30,19 @@ fn describe(path: &Path, parent: &Path, writable: bool) -> Value {
         "address": get("devnum"),
         "vendor": identity.as_ref().map(|(_, id)| id),
         "access": writable,
+        "source": if identity.is_some() {"sysfs"} else {"devfs"},
+        "driver":parent.ancestors().find_map(|d|fs::read_link(d.join("driver")).ok()?.file_name()?.to_str().map(String::from)),
+        "bus":get("busnum"),
     })
 }
 
 #[cfg(target_os = "linux")]
-pub fn ports() -> Result<Vec<Value>, String> {
+pub fn ports(warnings: &mut Vec<String>) -> Result<Vec<Value>, String> {
     use rustix::fs::{access, Access};
     use std::os::unix::fs::FileTypeExt;
     let mut rows = vec![];
-    let terminals = fs::read_dir("/sys/class/tty")
-        .map_err(|e| format!("Cannot list Linux serial devices • {e}"))?;
+    let terminals =
+        fs::read_dir("/dev").map_err(|e| format!("Cannot list Linux serial devices • {e}"))?;
     for entry in terminals.flatten() {
         let name = entry.file_name();
         if !usb_tty(&name.to_string_lossy()) {
@@ -49,9 +52,14 @@ pub fn ports() -> Result<Vec<Value>, String> {
         if !fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_char_device()) {
             continue;
         }
-        let Ok(parent) = entry.path().join("device").canonicalize() else {
-            continue;
-        };
+        let parent = Path::new("/sys/class/tty")
+            .join(&name)
+            .join("device")
+            .canonicalize()
+            .unwrap_or_else(|e| {
+                warnings.push(format!("{} • missing sysfs metadata • {e}", path.display()));
+                path.clone()
+            });
         let writable = access(&path, Access::READ_OK | Access::WRITE_OK).is_ok();
         rows.push(describe(&path, &parent, writable));
     }

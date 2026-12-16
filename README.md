@@ -23,6 +23,18 @@ Linux setup looks for `/dev/ttyUSB*` and `/dev/ttyACM*`. Missing account access 
 - Select Connect laser → Use simulator for training. Its readings are artificial, independent of actual machinery. Diagnostics → Capture snapshot records an extended sample. Export report includes device identifiers, captured bytes, events and local project names. Review before sharing.
 - All profiles start as templates without production parameters. Verify actual materials and machine settings independently. Material Studio stores versions, stock notes, photos and operation settings. Estimates use bounding area, nominal speeds and simplified travel. Unset speeds use illustrative timing only.
 
+## USB troubleshooting
+
+Open **Machine setup → Diagnostics → USB & latency** with or without a controller. The scanner lists USB devices and serial ports separately. It never sends a test command when you plug something in.
+
+- **Mac** checks IOKit and USB callout devices in `/dev`. Host counters cover every USB device. Look for a new address or enumeration failure during a reconnect. The serial driver needs macOS to enumerate the device first.
+- **Windows** checks SetupAPI and USB serial or VCP entries in SERIALCOMM. A USB device without a COM port may need a driver. The Windows portable app does not install drivers.
+- **Mint** checks USB tty nodes, sysfs, kernel driver names and the current user's access. Incomplete sysfs information is marked separately.
+
+Confirm the correct port before choosing Identify. Once waits 500 ms. Balanced allows 500, 900 and 1500 ms. Patient allows 1000, 1800 and 2500 ms. Only silent card ID and range reads can repeat on the same handle. DarkBurn can retry a busy open when the same serial number and port details are still present. Cancel ends the attempt. A partial, mismatched or corrupt reply stops identification. Motion, live monitoring and job commands never use this retry policy. A missing optional register can leave an idle snapshot marked partial.
+
+**Save USB log** writes local JSON with device identifiers, the last inventory, up to 256 connection events and 256 successful monitoring reads. Review it before sharing. Freeze view pauses the display only. Clear history resets the counters in DarkBurn and retains the current inventory. OS counters are unaffected.
+
 ## Stop and safety settings
 
 The red **E-STOP · USB** button and F12 request a controller stop and latch DarkBurn. The keyboard accelerator applies while DarkBurn is active. **Use the physical emergency stop in an emergency.** A blocked computer, failed cable, buffered transfer, stalled firmware, unreliable position report or controller power fault may prevent timely stopping. Unplugging USB or quitting an app does not guarantee a stop. Resetting the software latch never restarts a job.

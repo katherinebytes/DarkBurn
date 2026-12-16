@@ -1,4 +1,10 @@
 import "./machine.css";
+import {
+  UsbDiagnostics,
+  UsbStatus,
+  ProbeProgress,
+  type UsbInventory,
+} from "./UsbDiagnostics";
 import { Checklist } from "./SafetyPanel";
 import { safety as g } from "./protection";
 import React, { useEffect, useState } from "react";
@@ -60,18 +66,6 @@ export function Sign() {
   );
 }
 export function Setup() {
-  type UsbInventory = {
-    devices: { id: string; vendor: string; name: string }[];
-    ports: {
-      path: string;
-      product?: string;
-      vendor?: string;
-      serial?: string;
-      access?: boolean;
-    }[];
-    hubs: number;
-    error: string | null;
-  };
   const [m, set] = useState({ ...e.machine }),
     [which, select] = useState(""),
     [ok, check] = useState(false);
@@ -83,6 +77,21 @@ export function Setup() {
   const [identifying, setIdentifying] = useState(false);
   const rerun = () => refresh((n) => n + 1);
   const previous = React.useRef("");
+  const baseline = React.useRef<UsbInventory | null>(null);
+  const [policy, setPolicy] = useState("Balanced");
+  const [since, setSince] = useState(0);
+  const activeProbe = React.useRef(0);
+  const cancel = async () => {
+    if (activeProbe.current)
+      await invoke("cancel_identify", { id: activeProbe.current });
+  };
+  useEffect(
+    () => () => {
+      void cancel().catch(() => {});
+    },
+    [],
+  );
+
   useEffect(() => {
     let cancelled = false;
     let timer: number;
@@ -92,16 +101,22 @@ export function Setup() {
         const data = desktop
           ? await invoke<UsbInventory>("usb_inventory")
           : {
+              platform: "",
+              counters: [],
+              warnings: [],
               ports: [],
               devices: [],
               hubs: 0,
               error: "USB requires the desktop app",
             };
         if (cancelled) return;
-        const fingerprint = JSON.stringify(data);
+        baseline.current ??= data;
+        setScan((old) =>
+          JSON.stringify(old) === JSON.stringify(data) ? old : data,
+        );
+        const fingerprint = JSON.stringify(data.ports);
         if (fingerprint !== previous.current) {
           previous.current = fingerprint;
-          setScan(data);
           select((old) =>
             data.ports.some((p) => p.path === old)
               ? old
@@ -142,7 +157,7 @@ export function Setup() {
       title="Machine setup"
       actions={
         <>
-          <Btn icon={Activity} onClick={() => s.open("Diagnostics")}>
+          <Btn icon={Activity} onClick={() => s.open("Diagnostics", "usb")}>
             Diagnostics
           </Btn>
           <div className="spacer" />
@@ -243,12 +258,17 @@ export function Setup() {
                           : "If the controller appears below, check its serial driver. A USB device alone does not confirm a Ruida connection."}
                       </p>
                     )}
+                    <UsbStatus scan={scan} baseline={baseline.current} />
                     {scan.devices.length > 0 && (
                       <details>
                         <summary>Detected USB devices</summary>
                         {scan.devices.map((p) => (
                           <div key={p.id} className="kv">
-                            <span>{p.name}</span>
+                            <span>
+                              {[p.name, p.driver, p.speed]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
                             <strong>{p.vendor}</strong>
                           </div>
                         ))}
@@ -256,7 +276,13 @@ export function Setup() {
                     )}
                     {port && (
                       <p>
-                        {[port.product, port.vendor, port.serial]
+                        {[
+                          port.product,
+                          port.vendor,
+                          port.serial,
+                          port.driver,
+                          port.source,
+                        ]
                           .filter(Boolean)
                           .join(" · ") || "No USB identification available"}
                       </p>
@@ -271,7 +297,32 @@ export function Setup() {
                   </div>
                 )}
               </div>
-              {port && port.access !== false && (
+              {s.usbFailure && !identifying && (
+                <Warn>Last connection error · {s.usbFailure}</Warn>
+              )}
+              {identifying && <ProbeProgress since={since} />}
+              {port && port.access !== false && !identifying && (
+                <label className="field">
+                  <span>Read-only identification</span>
+                  <select
+                    value={policy}
+                    onChange={(ev) => setPolicy(ev.target.value)}
+                  >
+                    <option value="Once">Once · 500 ms</option>
+                    <option value="Balanced">
+                      Balanced · up to 3 attempts
+                    </option>
+                    <option value="Patient">
+                      Patient · up to 2.5 s per read
+                    </option>
+                  </select>
+                  <small>
+                    Only silent ID and travel range requests are repeated. No
+                    automatic reconnection.
+                  </small>
+                </label>
+              )}
+              {port && port.access !== false && !identifying && (
                 <CheckBox
                   label="This port belongs to the ZING Ruida controller"
                   value={ok}
@@ -290,10 +341,15 @@ export function Setup() {
                     identifying
                   }
                   onClick={async () => {
+                    if (!port) return;
+                    const id = Date.now();
+                    activeProbe.current = id;
+                    setSince(id);
                     setIdentifying(true);
                     try {
-                      await s.sample(which);
+                      await s.sample(which, false, { port, policy, id });
                     } finally {
+                      activeProbe.current = 0;
                       setIdentifying(false);
                       check(false);
                     }
@@ -301,14 +357,18 @@ export function Setup() {
                 >
                   {identifying ? "Identifying…" : "Identify"}
                 </Btn>
-                <Btn
-                  cls="outline"
-                  icon={Monitor}
-                  disabled={identifying}
-                  onClick={() => s.sample("Simulator")}
-                >
-                  Use simulator
-                </Btn>
+                {identifying ? (
+                  <Btn onClick={cancel}>Cancel attempt</Btn>
+                ) : (
+                  <Btn
+                    cls="outline"
+                    icon={Monitor}
+                    disabled={identifying}
+                    onClick={() => s.sample("Simulator")}
+                  >
+                    Use simulator
+                  </Btn>
+                )}
               </div>
             </>
           ) : (
@@ -459,7 +519,7 @@ const patterns = [
   /flags|speed|range|definition|precision|backlash|mask|acceleration|minimum|maximum|frequency/i,
 ];
 export function Diagnostics() {
-  const [idx, tab] = useState(0),
+  const [idx, tab] = useState(s.arg === "usb" ? 1 : 0),
     [q, search] = useState(""),
     [note, set] = useState(""),
     [snap, select] = useState(-1),
@@ -531,7 +591,7 @@ export function Diagnostics() {
           <Btn
             cls="outline"
             icon={Camera}
-            disabled={s.mode === "Offline"}
+            disabled={s.mode === "Offline" || g.armed || g.busy}
             onClick={async () => {
               await s.snapshot();
               select(0);
@@ -569,6 +629,7 @@ export function Diagnostics() {
               {s.mode} {s.mode === "Simulator" ? s.simState : ""}
             </strong>
           </div>
+          {idx === 1 && <UsbDiagnostics />}
           {isSample && (
             <>
               <div className="row">
@@ -593,6 +654,7 @@ export function Diagnostics() {
                     : "No sample"}
                 </small>
               </div>
+              {source?.warning && <Warn>{source.warning}</Warn>}
               {snap < 0 && stale && (
                 <Warn>
                   {s.mode === "Offline"
