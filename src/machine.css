@@ -1,0 +1,59 @@
+.setup-grid > .card {
+  align-self: start;
+  padding: 16px;
+}
+.setup-grid > .card > h3 {
+  margin-top: 0;
+}
+.setup-grid h3 small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.setup-grid .setup-port {
+  align-items: flex-end;
+}
+.setup-grid .usb-details {
+  display: grid;
+  gap: 8px;
+}
+.usb-details p,
+.usb-details .kv,
+.setup-grid .port-name {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.usb-details summary {
+  color: var(--sub);
+  cursor: pointer;
+}
+.usb-details summary:hover {
+  color: var(--strong);
+}
+.usb-details details[open] {
+  max-height: 145px;
+  overflow: auto;
+}
+.diagnostic-grid.split {
+  height: min(560px, calc(100vh - 220px));
+  max-height: none;
+}
+.diagnostic-grid > div {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.diagnostic-grid .side button svg {
+  flex-shrink: 0;
+}
+.diagnostic-grid .side button.active svg {
+  color: var(--accent);
+}
+.diagnostic-grid .kv strong,
+.diagnostic-grid pre,
+.usb-details .kv strong {
+  font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+.diagnostic-grid .kv:hover {
+  background: var(--surface);
+}

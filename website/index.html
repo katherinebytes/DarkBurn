@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Draw, import and simulate projects for a ZING CO₂ laser. An offline desktop editor for Linux Mint, Windows and macOS.">
+  <title>DarkBurn · k8i.xyz</title>
+  <link rel="canonical" href="https://darkburn.k8i.xyz/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2384222d'/%3E%3Cpath fill='%23fff1df' fill-rule='evenodd' d='M7 6h9a10 10 0 0 1 0 20H7v-4h2V10H7zm6 4v12h3a6 6 0 0 0 0-12z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script src="snow.js" defer></script>
+</head>
+<body>
+  <div class="sheet">
+    <header class="intro">
+      <div class="title">
+        <a class="home" href="https://k8i.xyz/">← k8i.xyz</a>
+        <h1>Dark<span class="domain-dot">Burn</span></h1>
+        <p>An offline editor for the ZING CO₂ laser.<br>Draw at home, bring the file to school.</p>
+      </div>
+      <figure class="winter" aria-hidden="true">
+        <canvas id="winter-scene" width="264" height="144"></canvas>
+      </figure>
+    </header>
+    <main>
+      <section class="projects" aria-labelledby="get">
+        <h2 id="get">Download</h2>
+        <div>
+          <ul class="project-list">
+            <li>
+              <h3>Linux Mint</h3>
+              <p>64-bit. Open the .deb and choose Install Package.</p>
+              <a class="get" href="https://github.com/katherinebytes/DarkBurn/releases/latest/download/DarkBurn-Mint-amd64.deb" aria-label="Download Linux Mint installer">.deb ↓</a>
+            </li>
+            <li>
+              <h3>Windows</h3>
+              <p>64-bit. No admin? <a href="https://github.com/katherinebytes/DarkBurn/releases/latest/download/DarkBurn-Windows-x64-portable.zip">Portable zip</a> with WebView2 already installed.</p>
+              <a class="get" href="https://github.com/katherinebytes/DarkBurn/releases/latest/download/DarkBurn-Setup-x64.exe" aria-label="Download Windows installer">.exe ↓</a>
+            </li>
+            <li>
+              <h3>macOS</h3>
+              <p>Intel and Apple silicon. Unzip and move to Applications.</p>
+              <a class="get" href="https://github.com/katherinebytes/DarkBurn/releases/latest/download/DarkBurn-macOS-Universal.zip" aria-label="Download universal macOS app">.zip ↓</a>
+            </li>
+          </ul>
+          <p class="preview"><strong>Preview.</strong> Use the editor and simulator. Live cutting, framing and the USB stop are unverified on hardware. Windows builds are unsigned and the Mac app isn’t notarised.</p>
+        </div>
+      </section>
+      <section class="projects" aria-labelledby="about">
+        <h2 id="about">Inside</h2>
+        <ul class="project-list">
+          <li><h3>Sketch</h3><p>Start in Simple. Switch to Advanced for nodes, offsets and precise dimensions.</p><span>mm</span></li>
+          <li><h3>Import</h3><p>Bring in SVG, DXF, PDF or an image. Check the scale before adding it to your drawing.</p><span>2D / 3D</span></li>
+          <li><h3>Preview</h3><p>Save material presets, trace the job on screen and try the simulator without a cutter.</p><span>Ruida USB</span></li>
+          <li><h3>Take it with you</h3><p>Keep the project in one file. No account, no cloud sync. Update checks are optional.</p><span>.darkburn</span></li>
+        </ul>
+      </section>
+    </main>
+    <footer class="contact" aria-labelledby="links">
+      <h2 id="links">Links</h2>
+      <ul class="contact-list">
+        <li><a class="contact-primary" href="https://github.com/katherinebytes/DarkBurn">GitHub</a></li>
+        <li><a href="https://github.com/katherinebytes/DarkBurn/releases/latest">Releases</a></li>
+        <li><a href="https://github.com/katherinebytes/DarkBurn/issues">Issues</a></li>
+        <li><a href="mailto:contact@k8i.xyz">Email</a></li>
+      </ul>
+    </footer>
+  </div>
+</body>
+</html>
