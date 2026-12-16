@@ -66,6 +66,7 @@ jobs:
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         env:
           TARGET: ${{ matrix.target }}
+          PYTHONUTF8: 1
         run: |
           args=(--target "$TARGET" --config '{"build":{"beforeBuildCommand":""}}')
           if [[ "$RUNNER_OS" == macOS ]]; then
@@ -82,6 +83,11 @@ jobs:
             python3 scripts/package-linux.py
             dpkg-deb --info Release/*/*.deb
             dpkg-deb --contents Release/*/*.deb
+            sudo apt-get install -y desktop-file-utils ./Release/*/*.deb
+            desktop-file-validate /usr/share/applications/darkburn.desktop
+            test -x /usr/bin/darkburn
+            ldd -r /usr/bin/darkburn > dependencies.txt 2>&1
+            if grep -E 'not found|undefined symbol' dependencies.txt; then exit 1; fi
           fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
@@ -128,8 +134,7 @@ jobs:
   mint:
     name: Verify published Mint installer on Ubuntu 24.04
     runs-on: ubuntu-24.04
-    needs: release
-    if: always() && !cancelled() && (needs.release.result == 'success' || (github.ref == 'refs/heads/main' && github.event_name == 'push'))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

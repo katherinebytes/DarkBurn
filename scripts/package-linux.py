@@ -24,6 +24,19 @@ guide = (root / "README.md").read_bytes()
 def archive(files):
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w", format=tarfile.GNU_FORMAT) as tar:
+        # dpkg extracts entries in order. Every parent must precede its children.
+        parents = set()
+        for name in files:
+            parts = name.split("/")
+            for end in range(1, len(parts)):
+                parents.add("/".join(parts[:end]))
+        for parent in sorted(parents):
+            entry = tarfile.TarInfo(parent + "/")
+            entry.type = tarfile.DIRTYPE
+            entry.mtime = timestamp
+            entry.mode = 0o755
+            entry.uname = entry.gname = "root"
+            tar.addfile(entry)
         for name, data in files.items():
             info = tarfile.TarInfo(name)
             info.size = len(data)
@@ -41,8 +54,8 @@ Comment=Design and simulate projects for a ZING CO2 laser
 Exec=darkburn
 Icon=darkburn
 Terminal=false
-Categories=Graphics;VectorGraphics;Education;
-Keywords=ZING;Ruida;laser;CAD;SVG;
+Categories=Graphics;VectorGraphics;
+Keywords=ZING;Ruida;laser;CAD;SVG;Education;
 StartupWMClass=darkburn
 """
 files = {
