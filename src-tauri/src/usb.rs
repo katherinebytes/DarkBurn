@@ -27,6 +27,38 @@ fn append(queue: &mut VecDeque<Value>, mut event: Value) {
     queue.push_back(event);
 }
 pub fn log(stage: &str, level: &str, message: impl ToString, data: Value) {
+    let message = message.to_string();
+    // Packet-level successes stay in the short-lived technical trace.
+    if stage != "Read" || level == "error" {
+        let severity = match level {
+            _ if data["fault"] == "Cancelled" => activity::Level::Info,
+            _ if data["phase"] == "Snapshot" && data["fault"] == "Silent" => activity::Level::Warn,
+            "error" => activity::Level::Err,
+            "warning" | "retry" => activity::Level::Warn,
+            _ => activity::Level::Info,
+        };
+        let detail = if stage == "Read" {
+            format!(
+                "Attempt {} · {} ms limit · {} µs elapsed · {} bytes received",
+                data["attempt"],
+                data["timeoutMs"],
+                data["us"],
+                data["rx"].as_array().map_or(0, Vec::len)
+            )
+        } else {
+            String::new()
+        };
+        activity::log(
+            severity,
+            if matches!(stage, "Read" | "Identify") {
+                "Ruida"
+            } else {
+                "USB"
+            },
+            &format!("{stage} · {message}"),
+            &detail,
+        );
+    }
     let mut history = HISTORY.lock().unwrap_or_else(|e| e.into_inner());
     if level == "retry" {
         history.retries += 1;
@@ -218,6 +250,24 @@ pub fn inventory() -> Result<Value> {
         } else {
             "info"
         };
+        let mut details = warnings.clone();
+        details.extend(error.iter().cloned());
+        activity::log(
+            if error.is_some() {
+                activity::Level::Err
+            } else if !warnings.is_empty() {
+                activity::Level::Warn
+            } else {
+                activity::Level::Info
+            },
+            "USB",
+            &format!(
+                "Scan · {} devices · {} serial ports · {hubs} hubs",
+                devices.len(),
+                ports.len()
+            ),
+            &details.join(" · "),
+        );
         append(
             &mut h.events,
             json!({"stage":"Scan","level":level,"message":format!("{} USB · {} serial · {hubs} hubs",devices.len(),ports.len()),"data":changes}),

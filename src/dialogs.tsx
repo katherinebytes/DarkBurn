@@ -692,7 +692,8 @@ function Misc() {
               key={k}
               icon={Download}
               onClick={async () => {
-                await exportFile(e, k.toLowerCase());
+                if (await exportFile(e, k.toLowerCase()))
+                  s.log("Exported " + k, "INFO", "Export");
                 s.close();
               }}
             >

@@ -1,3 +1,5 @@
+import { LogViewer } from "./LogViewer";
+import { readLogs } from "./activity";
 import "./machine.css";
 import {
   UsbDiagnostics,
@@ -177,7 +179,7 @@ export function Setup() {
               e.fit();
               s.saveSettings();
               s.close();
-              s.log("Machine profile • " + machineKey(m));
+              s.log("Machine profile • " + machineKey(m), "INFO", "Machine");
             }}
           >
             Save machine
@@ -487,7 +489,7 @@ const sections = [
   "Jobs & storage",
   "Lifetime",
   "Configuration",
-  "History",
+  "Logs",
   "Technical capture",
   "Maintenance",
 ];
@@ -519,7 +521,7 @@ const patterns = [
   /flags|speed|range|definition|precision|backlash|mask|acceleration|minimum|maximum|frequency/i,
 ];
 export function Diagnostics() {
-  const [idx, tab] = useState(s.arg === "usb" ? 1 : 0),
+  const [idx, tab] = useState(s.arg === "usb" ? 1 : s.arg === "logs" ? 10 : 0),
     [q, search] = useState(""),
     [note, set] = useState(""),
     [snap, select] = useState(-1),
@@ -554,7 +556,6 @@ export function Diagnostics() {
   const all = {
     mode: s.mode,
     last: s.last,
-    events: s.logs,
     snapshots: s.snapshots,
     recent: s.timeline,
     maintenance: s.maintenance,
@@ -581,9 +582,22 @@ export function Diagnostics() {
           </Btn>
           <Btn
             icon={Download}
-            onClick={() =>
-              output("DarkBurn-diagnostics.json", JSON.stringify(all, null, 2))
-            }
+            onClick={async () => {
+              const logs = await readLogs();
+              return output(
+                "DarkBurn-diagnostics.json",
+                JSON.stringify(
+                  {
+                    ...all,
+                    events: logs.events,
+                    logStorageWarning: logs.problem,
+                    unsavedLogs: logs.unsaved,
+                  },
+                  null,
+                  2,
+                ),
+              );
+            }}
           >
             Export report
           </Btn>
@@ -798,22 +812,7 @@ export function Diagnostics() {
               </p>
             </>
           )}
-          {idx === 10 && (
-            <>
-              <input
-                type="search"
-                aria-label="Search events"
-                placeholder="Search events"
-                value={q}
-                onChange={(ev) => search(ev.target.value)}
-              />
-              <pre>
-                {s.logs
-                  .filter((x) => x.toLowerCase().includes(q.toLowerCase()))
-                  .join("\n") || "No matching events"}
-              </pre>
-            </>
-          )}
+          {idx === 10 && <LogViewer />}
           {idx === 11 && (
             <>
               <p>
@@ -915,7 +914,7 @@ export function Guard() {
       if (JSON.stringify(actual) !== JSON.stringify(sim))
         throw Error("Read-back mismatch");
       s.sim = actual;
-      s.log("Simulation settings changed and verified");
+      s.log("Simulation settings changed and verified", "INFO", "Simulator");
       s.close();
       s.notify("Simulator settings verified");
       return;

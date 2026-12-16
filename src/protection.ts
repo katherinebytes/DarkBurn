@@ -1,3 +1,4 @@
+import type { Level } from "./eventModel";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { desktop, Point, Machine, machineKey, get, put, mm } from "./model";
@@ -33,7 +34,7 @@ export const safety = {
   response: "",
   framed: "",
   until: 0,
-  log: (m: string) => {},
+  log: (m: string, level: Level = "INFO") => {},
   redraw: () => {},
   halt: () => {},
   async init() {
@@ -45,7 +46,10 @@ export const safety = {
       this.limits = await get("limits", this.limits);
       this.stopped = await get("stopped", false);
     }
-    if (this.stopped) this.latch("Previous software stop is still active");
+    if (this.stopped) {
+      this.latch("Previous software stop is still active");
+      this.log(this.reason, "WARN");
+    }
   },
   setDefault() {
     this.mode = "All checks";
@@ -67,7 +71,8 @@ export const safety = {
     const request = desktop ? invoke("emergency_stop") : put("stopped", true);
     this.response = "Requesting stop…";
     this.latch(reason);
-    this.log(reason);
+    if (!desktop || reason !== "Software stop requested")
+      this.log(reason, "ERR");
     try {
       await request;
       this.response = desktop
@@ -76,7 +81,7 @@ export const safety = {
     } catch (err) {
       this.response = String(err);
     }
-    this.log(this.response);
+    if (!desktop) this.log(this.response, "WARN");
     this.redraw();
   },
   async reset() {
@@ -129,6 +134,7 @@ export const safety = {
         " • " +
         limits.zones.length +
         " fixture zones",
+      mode === "All checks" ? "INFO" : "WARN",
     );
   },
   verify(m: Machine, reviewed = false) {

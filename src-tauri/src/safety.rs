@@ -133,6 +133,12 @@ pub fn latch(app: &tauri::AppHandle, reason: &str) {
         *m = None
     }
     let _ = app.emit("safety-stop", reason);
+    crate::activity::log(
+        crate::activity::Level::Err,
+        "Safety",
+        reason,
+        "Software stop latched",
+    );
 }
 pub fn stop_now(app: &tauri::AppHandle, reason: &str) -> Result<()> {
     latch(app, reason);
@@ -144,6 +150,20 @@ pub fn stop_now(app: &tauri::AppHandle, reason: &str) -> Result<()> {
         Err("No USB connection. Physical stop required if moving.".into())
     };
     drop(port);
+    match &result {
+        Ok(()) => crate::activity::log(
+            crate::activity::Level::Warn,
+            "Safety",
+            "Stop request written",
+            "Physical motion unverified",
+        ),
+        Err(e) => crate::activity::log(
+            crate::activity::Level::Err,
+            "Safety",
+            "Stop request failed",
+            e,
+        ),
+    }
     let _ = write_db(&app.state::<Db>(), "_stopped", "1");
     result
 }

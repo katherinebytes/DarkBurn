@@ -1,6 +1,6 @@
 [Linux Mint installer](https://github.com/katherinebytes/DarkBurn/releases/latest/download/DarkBurn-Mint-amd64.deb) · [Windows installer](https://github.com/katherinebytes/DarkBurn/releases/latest/download/DarkBurn-Setup-x64.exe) · [Portable Windows ZIP](https://github.com/katherinebytes/DarkBurn/releases/latest/download/DarkBurn-Windows-x64-portable.zip) · [Mac universal ZIP](https://github.com/katherinebytes/DarkBurn/releases/latest/download/DarkBurn-macOS-Universal.zip)
 
-USB setup now shows where detection failed. Open **Diagnostics → USB & latency** to watch devices appear, inspect partial replies or save a local trace. Choose Once, Balanced or Patient when identifying a port. DarkBurn never retries motion or job commands.
+Open **View → Logs** with Ctrl+Shift+L or ⌘⇧L. Filter ERR, WARN and INFO by source or session, freeze the list and save matching entries as text or JSON. The last 2,000 events stay local. Recent logs are also visible while a stop is latched.
 
 **Engineering preview.** Use the editor and simulator for evaluation. Live cutting, framing and the USB stop have not been verified on a physical cutter. Windows builds are unsigned. The Mac app is ad hoc signed and isn't notarised.
 

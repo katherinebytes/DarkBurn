@@ -1,3 +1,4 @@
+import { watchErrors } from "./activity";
 import { plan } from "./job";
 import { safety as g } from "./protection";
 import { QuickSafety, StopAlert } from "./SafetyPanel";
@@ -90,6 +91,8 @@ export async function importFile(
   vectors = false,
 ) {
   if (!file) return;
+  if (!page)
+    s.log("Opening " + file.name, "INFO", "Import", file.size + " bytes");
   if (file.name.toLowerCase().endsWith(".darkburn"))
     return openDoc(unpack(new Uint8Array(await file.arrayBuffer())));
   if (/\.clb$/i.test(file.name)) {
@@ -117,6 +120,12 @@ export async function importFile(
   s.notify("Reading " + file.name);
   const review = await artwork(file, e, page || 1, vectors);
   s.message = "";
+  s.log(
+    review.added.length + " objects ready for review",
+    review.warn.length ? "WARN" : "INFO",
+    "Import",
+    [file.name, ...review.warn].join(" · "),
+  );
   e.select(review.added);
   s.open("Review import", { ...review, name: file.name });
 }
@@ -135,6 +144,12 @@ export async function openDoc(doc: Doc) {
     material: { ...doc.material, approved: !!safe && local.approved && !diff },
   });
   s.close();
+  s.log(
+    "Opened " + e.title,
+    diff || !safe ? "WARN" : "INFO",
+    "Project",
+    diff ? "Machine profile changed" : !safe ? "Material review required" : "",
+  );
   s.notify(
     diff
       ? "Machine profile changed. Check size and material."
@@ -144,8 +159,10 @@ export async function openDoc(doc: Doc) {
   );
 }
 export async function saveDoc() {
-  if (await output(e.title + ".darkburn", pack(e.snapshot())))
+  if (await output(e.title + ".darkburn", pack(e.snapshot()))) {
+    s.log("Saved " + e.title, "INFO", "Project");
     s.notify("Project saved");
+  }
 }
 const tools: any[] = [
   ["Select", MousePointer2, "V"],
@@ -225,6 +242,7 @@ const menus: Record<string, string[]> = {
     "Grid & snapping",
     "Focus mode",
     "Command search",
+    "Logs",
     "User guide",
   ],
 };
@@ -241,6 +259,7 @@ export const commands = [
   ...tools.map((t) => t[0]),
 ];
 export function act(name: string) {
+  if (name === "Logs") return s.open("Diagnostics", "logs");
   if (tools.some((t) => t[0] === name)) return e.use(name);
   if (name === "New project") return s.open("New project");
   if (name === "Save project") return saveDoc();
@@ -291,6 +310,7 @@ const keys: Record<string, string> = Object.fromEntries(
     Ungroup: "Shift+G",
     "Fit bed": "0",
     "Command search": "K",
+    Logs: "Shift+L",
   }).map(([key, value]) => [key, mod + value]),
 );
 export function shortcut(name: string) {
@@ -1237,6 +1257,7 @@ function App() {
     measure = useRef<HTMLOutputElement>(null),
     xy = useRef<HTMLSpanElement>(null);
   useEffect(() => {
+    const unwatch = watchErrors();
     e.init(canvas.current!, bed.current!);
     e.changed = changed;
     e.toast = (t) => s.notify(t);
@@ -1267,7 +1288,7 @@ function App() {
     const poll = setInterval(() => {
       if (g.expires && Date.now() > g.expires) {
         g.setDefault();
-        s.log("Safety override expired");
+        s.log("Safety override expired", "WARN", "Safety");
       }
       if (
         g.armed &&
@@ -1321,6 +1342,7 @@ function App() {
             v: "Paste",
             g: ev.shiftKey ? "Ungroup" : "Group",
             k: "Command search",
+            l: ev.shiftKey ? "Logs" : undefined,
             n: "New project",
             "0": "Fit bed",
           } as any
@@ -1393,6 +1415,7 @@ function App() {
       if (f) run(() => importFile(f));
     };
     return () => {
+      unwatch();
       clearInterval(poll);
       window.removeEventListener("keydown", key);
     };

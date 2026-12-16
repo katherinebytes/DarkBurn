@@ -23,6 +23,15 @@ Linux setup looks for `/dev/ttyUSB*` and `/dev/ttyACM*`. Missing account access 
 - Select Connect laser → Use simulator for training. Its readings are artificial, independent of actual machinery. Diagnostics → Capture snapshot records an extended sample. Export report includes device identifiers, captured bytes, events and local project names. Review before sharing.
 - All profiles start as templates without production parameters. Verify actual materials and machine settings independently. Material Studio stores versions, stock notes, photos and operation settings. Estimates use bounding area, nominal speeds and simplified travel. Unset speeds use illustrative timing only.
 
+## Local logs
+
+Open **View → Logs** or **Diagnostics → Logs**. The shortcut is **Ctrl+Shift+L** on Windows and Linux, **⌘⇧L** on macOS. The stop dialog also shows the last 20 events without resetting the latch.
+
+- **ERR** records failures such as an unreadable controller response or a failed save. **WARN** covers retries, import warnings and partial snapshots. **INFO** covers routine activity.
+- Filter by source, severity and current session. Search matches words across messages and details. Expand an entry for its date, local time and session. Freeze view holds the list still while recording continues.
+- TXT and JSON save the matching entries, including rows below the visible list. Check for file names and device information before sharing. The full diagnostics report includes application history.
+- Desktop builds keep the latest 2,000 events in local SQLite storage. Older plain-text entries appear as Legacy. Clear removes application logs through the displayed entry number after confirmation. The separate USB trace keeps raw traffic in memory.
+
 ## USB troubleshooting
 
 Open **Machine setup → Diagnostics → USB & latency** with or without a controller. The scanner lists USB devices and serial ports separately. It never sends a test command when you plug something in.

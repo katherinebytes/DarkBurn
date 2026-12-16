@@ -1,3 +1,4 @@
+import { LogViewer } from "./LogViewer";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -52,6 +53,7 @@ export function QuickSafety() {
   );
 }
 export function StopAlert() {
+  const [events, showEvents] = useState(false);
   const [ok, check] = useState(false),
     [word, type] = useState("");
   return (
@@ -89,6 +91,10 @@ export function StopAlert() {
         onChange={check}
       />
       <Text label="Type RESET" value={word} onChange={type} />
+      <details onToggle={(ev) => showEvents(ev.currentTarget.open)}>
+        <summary style={{ cursor: "pointer" }}>Recent logs</summary>
+        {events && <LogViewer compact />}
+      </details>
     </Modal>
   );
 }
@@ -458,7 +464,7 @@ export function Frame() {
       if (!g.stopped) {
         g.framed = footprint(result, m);
         g.until = Date.now() + 300000;
-        s.log("USB frame completed • " + e.title);
+        s.log("USB frame completed • " + e.title, "INFO", "Job");
         s.close();
         s.notify("Frame positions reported. Check physical placement.");
       }

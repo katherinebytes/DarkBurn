@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod activity;
 mod convert;
 mod job;
 #[cfg(any(target_os = "linux", test))]
@@ -234,6 +235,7 @@ fn main() {
  let db=Db(Mutex::new(conn));if read_db(&db,"_password")?.is_none(){write_db(&db,"_password",&hash("4321")?)?}let safety=safety::Safety::default();
  safety.stopped.store(read_db(&db,"_stopped")?.as_deref()==Some("1"),SeqCst);
  if let Some(l)=read_db(&db,"_limits")?{*safety.limits.lock().unwrap()=serde_json::from_str(&l)?}
+ activity::init(dir.join("studio.sqlite"));
  app.manage(safety);app.manage(db);
  let menu=tauri::menu::Menu::default(app.handle())?;
  let laser=tauri::menu::Submenu::new(app,"Laser",true)?;
@@ -250,8 +252,9 @@ fn main() {
             std::thread::spawn(move||{let _=safety::stop_now(&h,"Window close requested during motion");});
         }
     }
- }).invoke_handler(tauri::generate_handler![updates::check_release,updates::install_release,usb_inventory,convert::convert_design,safety::frame,safety::emergency_stop,safety::reset_stop,safety::set_safety,safety::safety_state,job::rd_file,job::run_job,load,store,unlock,usb::ports,usb::usb_trace,ruida::cancel_identify,sample,disconnect,panel])
- .run(tauri::generate_context!()).expect("DarkBurn failed to launch");
+ }).invoke_handler(tauri::generate_handler![activity::record_log,activity::read_logs,activity::clear_logs,updates::check_release,updates::install_release,usb_inventory,convert::convert_design,safety::frame,safety::emergency_stop,safety::reset_stop,safety::set_safety,safety::safety_state,job::rd_file,job::run_job,load,store,unlock,usb::ports,usb::usb_trace,ruida::cancel_identify,sample,disconnect,panel])
+ .build(tauri::generate_context!()).expect("DarkBurn failed to launch")
+ .run(|_,event|if matches!(event,tauri::RunEvent::Exit){activity::flush()});
 }
 #[cfg(test)]
 mod tests {

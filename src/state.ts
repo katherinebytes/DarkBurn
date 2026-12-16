@@ -1,3 +1,4 @@
+import { log, logFailure } from "./activity";
 import { safety as g, footprint } from "./protection";
 import { invoke } from "@tauri-apps/api/core";
 import { Editor } from "./editor";
@@ -46,7 +47,7 @@ export const studio = {
   prior: [] as Material[],
   entries: [] as Entry[],
   ready: false,
-  logs: [] as string[],
+  log,
   timeline: [] as Sample[],
   snapshots: [] as Sample[],
   port: "",
@@ -79,9 +80,11 @@ export const studio = {
       this.updateStatus = this.release
         ? "Version " + this.release + " is available."
         : "DarkBurn is up to date.";
+      log(this.updateStatus, "INFO", "Updates");
       if (background && this.release && !this.dialog && this.mode === "Offline")
         this.notify(this.updateStatus + " Open Preferences to update.");
-    } catch {
+    } catch (err) {
+      log("Update check unavailable", "WARN", "Updates", String(err));
       this.updateStatus =
         "Couldn’t check GitHub. You can keep working offline and try again later.";
     } finally {
@@ -112,9 +115,11 @@ export const studio = {
       this.updateStatus =
         "Downloading and verifying the update. Keep DarkBurn open.";
       this.refresh();
+      log("Installing DarkBurn " + version, "INFO", "Updates");
       await invoke("install_release", { version });
     } catch (err) {
       this.updateStatus = "Update stopped. " + String(err);
+      log(this.updateStatus, "ERR", "Updates");
     } finally {
       this.updating = false;
       this.refresh();
@@ -147,14 +152,6 @@ export const studio = {
       this.refresh();
     }, 5000);
   },
-  log(s: string) {
-    this.logs = [new Date().toLocaleString() + "  " + s, ...this.logs].slice(
-      0,
-      500,
-    );
-    void put("logs", this.logs).catch(report);
-    this.refresh();
-  },
   saveSettings() {
     const { advanced, theme, accent, panelWidth } = this;
     void put("settings", {
@@ -170,7 +167,7 @@ export const studio = {
   },
   async init() {
     g.redraw = () => this.refresh();
-    g.log = (m) => this.log(m);
+    g.log = (m, level) => this.log(m, level, "Safety");
     g.halt = () => {
       if (this.dialog === "Review import") {
         this.arg.added.forEach((i) => i.remove());
@@ -189,7 +186,6 @@ export const studio = {
       "library",
       "entries",
       "prior",
-      "logs",
       "snapshots",
       "sim",
       "maintenance",
@@ -201,6 +197,12 @@ export const studio = {
       try {
         e.load(last);
       } catch (err) {
+        log(
+          "Could not restore the last project",
+          "ERR",
+          "Storage",
+          String(err),
+        );
         this.notify("Recovery failed • " + String(err));
         e.reset();
       }
@@ -210,6 +212,12 @@ export const studio = {
       await put("library", this.library);
     }
     this.ready = true;
+    log(
+      "Workspace ready",
+      "INFO",
+      "App",
+      this.advanced ? "Advanced" : "Simple",
+    );
     this.refresh();
     if (this.autoCheck) void this.checkRelease(true);
   },
@@ -223,7 +231,7 @@ export const studio = {
     };
     this.entries = [entry, ...this.entries];
     await put("entries", this.entries);
-    this.log(kind + " saved • " + e.title);
+    this.log(kind + " saved • " + e.title, "INFO", "Project");
   },
   async disconnect() {
     if (g.armed || g.busy)
@@ -231,9 +239,10 @@ export const studio = {
     g.framed = "";
     g.setDefault();
     if (desktop) await invoke("disconnect");
+    if (this.mode === "Simulator") log("Disconnected", "INFO", "Simulator");
     this.mode = "Offline";
     this.port = "";
-    this.log("Disconnected");
+    this.refresh();
   },
   usbFailure: "",
   async sample(
@@ -296,17 +305,22 @@ export const studio = {
         if (g.armed && Number(data.fields["Status bits"]) === 2) {
           g.armed = false;
           g.framed = "";
-          this.log("Controller reported end of part");
+          this.log("Controller reported end of part", "INFO", "Job");
         }
       }
       this.last = data;
       this.timeline = [data, ...this.timeline].slice(0, 180);
-      if (path || extended)
-        this.log((path ? "Connected • " : "Snapshot read • ") + this.port);
+      if (path === "Simulator") log("Connected", "INFO", "Simulator");
+      if (extended)
+        log(
+          data.warning || "Snapshot read • " + this.port,
+          data.warning ? "WARN" : "INFO",
+          "Diagnostics",
+        );
       this.refresh();
     } catch (err) {
       if (String(err).includes("Identification cancelled")) {
-        this.log("Identification cancelled");
+        this.refresh();
         return;
       }
       this.usbFailure = String(err);
@@ -316,8 +330,8 @@ export const studio = {
       g.setDefault();
       this.mode = "Offline";
       this.port = "";
-      this.log("Communication error • " + String(err));
-      report(err);
+      if (!path) log("Communication lost", "ERR", "USB", String(err));
+      this.notify(String(err));
     } finally {
       this.polling = false;
     }
@@ -351,14 +365,17 @@ export const studio = {
         verify: command === "Resume" ? g.verify(e.machine, true) : null,
       });
     else throw Error("No machine connected");
-    this.log(this.mode + " • " + command + " requested");
+    this.log(this.mode + " • " + command + " requested", "INFO", "Job");
     this.notify("Command sent. Check the machine panel.");
   },
 };
 let msgTimer = 0,
   saveTimer = 0,
   lastState = "";
+class PreflightWarning extends Error {}
 export function report(err: unknown) {
+  if (!(err instanceof PreflightWarning))
+    logFailure(studio.dialog || "Editor", err);
   studio.notify(err instanceof Error ? err.message : String(err));
 }
 export function run(fn: () => unknown) {
@@ -404,7 +421,10 @@ export function changed() {
 export async function generate(start = false, confirm = "", reviewed = false) {
   const job = plan(e);
   const errors = [...job.errors, ...g.issues(job, e.machine)];
-  if (errors.length) throw Error(errors.join(" • "));
+  if (errors.length) {
+    log("Output blocked by preflight", "WARN", "Safety", errors.join(" • "));
+    throw new PreflightWarning(errors.join(" • "));
+  }
   const verify = g.verify(e.machine, reviewed);
   verify.framed = verify.framed && g.framed === footprint(job, e.machine);
   if (!reviewed) throw Error("Perform the safety checks");
@@ -440,12 +460,12 @@ export async function generate(start = false, confirm = "", reviewed = false) {
       g.busy = false;
       studio.refresh();
     }
-    studio.log("Stream sent • " + e.title);
+    studio.log("Stream sent • " + e.title, "INFO", "Job");
     studio.close();
     studio.notify("Data written to USB. Check the controller for completion.");
   } else {
     const bytes = await invoke<ArrayBuffer>("rd_file", { job: packet, verify });
     if (await output(e.title + ".rd", new Uint8Array(bytes)))
-      studio.log("RD export • " + e.title);
+      studio.log("RD export • " + e.title, "INFO", "Export");
   }
 }

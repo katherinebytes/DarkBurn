@@ -137,6 +137,7 @@ export function Materials() {
       e.commit();
       s.close();
     }
+    s.log(apply ? "Material applied" : "Preset saved", "INFO", "Materials");
     s.notify(apply ? "Material applied" : "Saved locally");
   };
   const text = (key: keyof Material, label: string) => (

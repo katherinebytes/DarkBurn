@@ -92,6 +92,13 @@ pub async fn install_release(app: AppHandle, version: String) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || install(update, bytes))
         .await
         .map_err(err)??;
+    crate::activity::log(
+        crate::activity::Level::Info,
+        "Updates",
+        "Update installed",
+        &version,
+    );
+    crate::activity::flush();
     app.restart()
 }
 
