@@ -1,3 +1,12 @@
+import { version as installed } from "../package.json";
+import {
+  checked,
+  due,
+  restoreHistory,
+  canPrompt,
+  UPDATE_DIALOG,
+  type UpdateHistory,
+} from "./updatePolicy";
 import { log, logFailure } from "./activity";
 import { safety as g, footprint } from "./protection";
 import { invoke } from "@tauri-apps/api/core";
@@ -54,42 +63,112 @@ export const studio = {
   mode: "Offline",
   errors: 0,
   polling: false,
-  autoCheck: false,
-  release: "",
+  autoCheck: true,
+  updates: restoreHistory(installed, null, Date.now()),
+  manualOffer: false,
+  get release() {
+    return this.updates.available;
+  },
+  get updateBlocked() {
+    return (
+      this.mode !== "Offline" || g.stopped || g.busy || g.armed || this.polling
+    );
+  },
   updateStatus: "",
   checking: false,
   updating: false,
+  saveUpdateHistory() {
+    void put("updateHistory", this.updates).catch((reason) =>
+      log("Could not save update history", "WARN", "Updates", String(reason)),
+    );
+  },
+  setAutoCheck(enabled: boolean) {
+    this.autoCheck = enabled;
+    if (!enabled) {
+      this.updates.pending = false;
+      this.manualOffer = false;
+      this.saveUpdateHistory();
+    }
+    this.saveSettings();
+    if (enabled) this.tickUpdates();
+  },
+  tickUpdates() {
+    if (
+      !desktop ||
+      !this.ready ||
+      this.checking ||
+      this.updating ||
+      this.updateBlocked ||
+      this.dialog === UPDATE_DIALOG
+    )
+      return;
+    if (this.autoCheck && due(this.updates, Date.now())) {
+      void this.checkRelease(true);
+    } else if (this.updates.pending && (this.autoCheck || this.manualOffer)) {
+      this.presentUpdate();
+    }
+  },
+  presentUpdate() {
+    if (!this.release || this.updateBlocked || this.updating || this.checking)
+      return;
+    const editing = !!(
+      e.drawing ||
+      e.temp ||
+      e.space ||
+      document.activeElement?.matches(
+        "input,textarea,select,[contenteditable]",
+      ) ||
+      document.querySelector("canvas:active,.dragging,[aria-expanded='true']")
+    );
+    if (!canPrompt(this.dialog, this.manualOffer, editing, document.hidden))
+      return;
+    this.open(UPDATE_DIALOG, this.dialog);
+  },
+  deferUpdate() {
+    if (this.updating) return;
+    this.updates.pending = false;
+    this.manualOffer = false;
+    this.saveUpdateHistory();
+    if (this.arg === "Preferences") this.open("Preferences");
+    else this.close();
+  },
   async checkRelease(background = false) {
     if (
       !desktop ||
+      !this.ready ||
       this.checking ||
       this.updating ||
-      this.mode !== "Offline" ||
-      g.stopped ||
-      g.busy ||
-      g.armed ||
-      this.polling
+      this.updateBlocked ||
+      (background && (!this.autoCheck || !due(this.updates, Date.now())))
     )
       return;
     this.checking = true;
-    this.release = "";
     this.updateStatus = "";
     this.refresh();
     try {
-      this.release = (await invoke<string | null>("check_release")) || "";
+      const result = await invoke<string | null>("check_release");
+      this.updates = checked(
+        this.updates,
+        Date.now(),
+        result,
+        !background || this.autoCheck,
+      );
+      this.manualOffer = !background && !!this.release;
       this.updateStatus = this.release
-        ? "Version " + this.release + " is available."
+        ? "DarkBurn " + this.release + " is available."
         : "DarkBurn is up to date.";
       log(this.updateStatus, "INFO", "Updates");
-      if (background && this.release && !this.dialog && this.mode === "Offline")
-        this.notify(this.updateStatus + " Open Preferences to update.");
     } catch (err) {
+      this.updates = checked(this.updates, Date.now(), undefined, false);
       log("Update check unavailable", "WARN", "Updates", String(err));
       this.updateStatus =
-        "Couldn’t check GitHub. You can keep working offline and try again later.";
+        "Couldn’t check GitHub. You can keep working offline and recheck later.";
     } finally {
       this.checking = false;
+      this.saveUpdateHistory();
       this.refresh();
+      if (this.updates.pending && (this.autoCheck || this.manualOffer))
+        this.presentUpdate();
     }
   },
   async installRelease(version: string) {
@@ -99,11 +178,7 @@ export const studio = {
       version !== this.release ||
       this.updating ||
       this.checking ||
-      this.mode !== "Offline" ||
-      g.stopped ||
-      g.busy ||
-      g.armed ||
-      this.polling
+      this.updateBlocked
     )
       return;
     this.updating = true;
@@ -142,6 +217,7 @@ export const studio = {
     this.dialog = "";
     this.arg = null;
     this.refresh();
+    if (this.updates.pending) requestAnimationFrame(() => this.tickUpdates());
   },
   notify(s: string) {
     this.message = s;
@@ -181,6 +257,19 @@ export const studio = {
     const settings = await get("settings", { machine: initial });
     const { machine, ...rest } = settings;
     Object.assign(this, rest);
+    this.autoCheck = this.autoCheck !== false;
+    let saved: UpdateHistory | null = null;
+    try {
+      saved = await get<UpdateHistory | null>("updateHistory", null);
+    } catch (error) {
+      log(
+        "Ignoring unreadable update history",
+        "WARN",
+        "Updates",
+        String(error),
+      );
+    }
+    this.updates = restoreHistory(installed, saved, Date.now());
     e.machine = machine;
     for (const key of [
       "library",
@@ -219,7 +308,7 @@ export const studio = {
       this.advanced ? "Advanced" : "Simple",
     );
     this.refresh();
-    if (this.autoCheck) void this.checkRelease(true);
+    this.tickUpdates();
   },
   async record(kind = "Revision", seconds = 0) {
     const entry = {

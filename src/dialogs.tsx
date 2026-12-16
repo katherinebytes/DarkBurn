@@ -1,4 +1,5 @@
-import { Updates } from "./Updates";
+import { Updates, UpdatePrompt } from "./Updates";
+import { UPDATE_DIALOG } from "./updatePolicy";
 import { safety as g, footprint } from "./protection";
 import { SafetyPanel, Frame } from "./SafetyPanel";
 import { useState, useRef, useEffect, useMemo } from "react";
@@ -939,6 +940,8 @@ function Misc() {
 }
 export function Dialogs() {
   switch (s.dialog) {
+    case UPDATE_DIALOG:
+      return <UpdatePrompt />;
     case "Safety":
       return <SafetyPanel />;
     case "Frame":

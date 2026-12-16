@@ -90,6 +90,7 @@ export function Modal({
   title,
   children,
   wide = false,
+  cls = "",
   actions,
   close = () => s.close(),
 }: any) {
@@ -153,7 +154,7 @@ export function Modal({
         tabIndex={-1}
         aria-modal="true"
         aria-label={title}
-        className={"modal " + (wide ? "wide" : "")}
+        className={"modal " + (wide ? "wide " : "") + cls}
       >
         <header>
           <h2>{title}</h2>

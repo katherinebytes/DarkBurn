@@ -1,0 +1,104 @@
+.update-settings small {
+  display: block;
+  margin-top: 5px;
+}
+.update-settings [role="status"]:empty {
+  display: none;
+}
+.modal.update-modal {
+  width: min(610px, 94vw);
+}
+.update-modal .scroll {
+  padding: clamp(20px, 4vh, 34px) 30px;
+}
+.update-intro,
+.update-note,
+.update-versions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.update-intro svg,
+.update-note svg,
+.update-versions svg {
+  color: var(--accent-ink);
+  flex-shrink: 0;
+}
+.update-intro h2 {
+  font-size: clamp(21px, 2.25vw, 28px);
+  line-height: 1.24;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.update-modal .update-versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  padding: 23px 12px;
+  margin: 24px 0;
+  text-align: center;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.update-versions small {
+  font-size: 13px;
+}
+.update-versions strong {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.update-versions div:last-child strong {
+  color: var(--accent-ink);
+}
+.update-note {
+  align-items: flex-start;
+  gap: 10px;
+}
+.update-note p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--strong);
+}
+.update-note small {
+  display: block;
+  margin-top: 6px;
+}
+.update-feedback {
+  font-size: 13px;
+  color: var(--sub);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.update-modal footer button {
+  min-height: 40px;
+  padding-inline: 16px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .update-modal .lucide-loader-circle {
+    animation: update-spin 1s linear infinite;
+  }
+}
+@keyframes update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+button.update-ready {
+  position: relative;
+}
+button.update-ready::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--rail);
+}

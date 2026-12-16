@@ -530,6 +530,12 @@ function Top() {
         <Btn
           icon={Settings2}
           title="Preferences"
+          cls={s.release ? "update-ready" : ""}
+          aria-label={
+            s.release
+              ? "Preferences · DarkBurn " + s.release + " available"
+              : "Preferences"
+          }
           onClick={() => s.open("Preferences")}
         />
       </div>
@@ -1284,6 +1290,10 @@ function App() {
       await s.init();
       changed();
     });
+    const checkDue = () => s.tickUpdates();
+    const daily = window.setInterval(checkDue, 30000);
+    window.addEventListener("focus", checkDue);
+    document.addEventListener("visibilitychange", checkDue);
     let next = 0;
     const poll = setInterval(() => {
       if (g.expires && Date.now() > g.expires) {
@@ -1417,6 +1427,9 @@ function App() {
     return () => {
       unwatch();
       clearInterval(poll);
+      window.clearInterval(daily);
+      window.removeEventListener("focus", checkDue);
+      document.removeEventListener("visibilitychange", checkDue);
       window.removeEventListener("keydown", key);
     };
   }, []);
