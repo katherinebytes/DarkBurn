@@ -1,0 +1,126 @@
+name: Desktop
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+          - os: macos-15
+            target: universal-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev libdbus-1-dev
+      - name: Rust and JavaScript dependencies
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          if [[ "$RUNNER_OS" == macOS ]]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+          npm ci
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: desktop-${{ matrix.target }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            desktop-${{ matrix.target }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - name: Check editor and run headless tests
+        run: |
+          npm run build
+          node --check website/snow.js
+          cargo test --manifest-path src-tauri/Cargo.toml --release --locked
+      - name: Build and package
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          args=(--target "$TARGET" --config '{"build":{"beforeBuildCommand":""}}')
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            npx tauri build "${args[@]}" --bundles app
+            python3 scripts/notices.py aarch64-apple-darwin x86_64-apple-darwin
+            bash scripts/package-mac.sh
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            npx tauri build "${args[@]}" --bundles nsis
+            python scripts/notices.py "$TARGET"
+            python scripts/package-windows.py
+          else
+            npx tauri build "${args[@]}" --no-bundle
+            python3 scripts/notices.py "$TARGET"
+            python3 scripts/package-linux.py
+            dpkg-deb --info Release/*/*.deb
+            dpkg-deb --contents Release/*/*.deb
+          fi
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        with:
+          name: DarkBurn-${{ runner.os }}
+          path: |
+            Release/
+            !Release/*/DarkBurn.app/**
+          if-no-files-found: error
+          retention-days: 7
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DarkBurn-*
+          merge-multiple: true
+          path: Release
+      - run: npm ci --ignore-scripts
+      - name: Sign and independently verify all update payloads
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: node scripts/release.mjs
+      - name: Publish complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "Release/${GITHUB_REF_NAME#v}"
+          sha256sum -c SHA256SUMS
+          mapfile -t assets < <(cut -c 67- SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "DarkBurn ${GITHUB_REF_NAME#v}" --generate-notes --notes-file ../../scripts/release-notes.md SHA256SUMS "${assets[@]}"
